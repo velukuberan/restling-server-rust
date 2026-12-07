@@ -2,4 +2,5 @@
 //!
 //! The architecture and source layout are defined in `ARCHITECTURE.md`.
 
+pub mod app;
 pub mod infra;

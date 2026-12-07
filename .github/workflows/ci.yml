@@ -20,6 +20,23 @@ jobs:
   quality-checks:
     name: quality-checks
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rust_restling
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: rust_restling_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rust_restling -d rust_restling_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Base database for #[sqlx::test]; each test gets its own database.
+      DATABASE_URL: postgres://rust_restling:ci-only-password@localhost:5432/rust_restling_test
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

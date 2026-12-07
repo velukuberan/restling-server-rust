@@ -150,6 +150,11 @@ Authentication and one-time credentials may be returned only through their expli
 
 The process-liveness endpoint `/health` remains outside the versioned feature API. The separate database-readiness endpoint `/ready` remains outside the versioned feature API. It checks PostgreSQL connectivity and basic SQL execution independently of `/health`, returning HTTP 200 or a sanitized HTTP 503 with non-cacheable responses.
 
+Deliberate differences from the reference caused by the sqlx connection pool:
+
+- One deadline, the pool timeout (`RESTLING_DATABASE_POOL_TIMEOUT_SECONDS`), bounds both waiting for a pooled connection and opening a new one. `RESTLING_DATABASE_CONNECT_TIMEOUT_SECONDS` is validated as in the reference but has no separate effect.
+- While PostgreSQL refuses connections, sqlx retries until the pool timeout, so `/ready` reports HTTP 503 after the pool timeout instead of immediately. The response is identical.
+
 Future feature contracts, pagination requirements, idempotency semantics, and compatibility policies must be established before implementing the dependent capabilities.
 
 ## 8. Security Requirements

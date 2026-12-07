@@ -10,14 +10,17 @@
 //! Only the database settings are ported so far. The remaining reference
 //! settings are added with the features that use them.
 
+mod dotenv;
 mod sources;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::infra::secret::Secret;
-use sources::{Values, read_dotenv};
+use dotenv::Entry;
+use sources::Values;
 
 const DOTENV_FILE: &str = ".env";
 
@@ -65,11 +68,15 @@ impl DatabaseSettings {
     /// Returns [`ConfigError`] when a required setting is missing, a value is
     /// invalid, or `.env` exists but cannot be read.
     pub fn load() -> Result<Self, ConfigError> {
-        let dotenv = read_dotenv(Path::new(DOTENV_FILE))?;
-        let environment = std::env::vars_os().filter_map(|(name, value)| {
-            let name = name.into_string().ok()?;
-            Some((name, value.to_string_lossy().into_owned()))
-        });
+        let environment: HashMap<String, String> = std::env::vars_os()
+            .filter_map(|(name, value)| {
+                let name = name.into_string().ok()?;
+                Some((name, value.to_string_lossy().into_owned()))
+            })
+            .collect();
+        let dotenv = dotenv::read(Path::new(DOTENV_FILE), |name| {
+            environment.get(name).cloned()
+        })?;
         Self::from_sources(environment, dotenv)
     }
 
@@ -77,7 +84,7 @@ impl DatabaseSettings {
     /// Environment entries take precedence.
     fn from_sources(
         environment: impl IntoIterator<Item = (String, String)>,
-        dotenv: impl IntoIterator<Item = (String, String)>,
+        dotenv: impl IntoIterator<Item = Entry>,
     ) -> Result<Self, ConfigError> {
         let values = Values::merge(environment, dotenv);
 

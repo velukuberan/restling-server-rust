@@ -166,7 +166,11 @@ fn names_are_case_insensitive() {
 
 #[test]
 fn environment_takes_precedence_over_dotenv() {
-    let dotenv = with_required(&[("POSTGRES_PORT", "5433"), ("POSTGRES_HOST", "db.local")]);
+    let dotenv: Vec<Entry> =
+        with_required(&[("POSTGRES_PORT", "5433"), ("POSTGRES_HOST", "db.local")])
+            .into_iter()
+            .map(|(name, value)| (name, Some(value)))
+            .collect();
     let environment = entries(&[("POSTGRES_PORT", "6000")]);
 
     let settings = DatabaseSettings::from_sources(environment, dotenv).unwrap();
@@ -206,27 +210,80 @@ fn debug_output_redacts_password() {
 }
 
 #[test]
-fn dotenv_file_is_read_and_missing_file_is_empty() {
-    let directory =
-        std::env::temp_dir().join(format!("restling-config-test-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let path = directory.join(".env");
-    std::fs::write(
-        &path,
-        "POSTGRES_USER=file_user\n# comment\nPOSTGRES_DB=file_db\n",
-    )
+fn dotenv_key_without_value_counts_as_absent() {
+    let dotenv: Vec<Entry> = vec![("POSTGRES_HOST".to_owned(), None)];
+
+    let settings = DatabaseSettings::from_sources(with_required(&[]), dotenv).unwrap();
+
+    assert_eq!(settings.host(), "127.0.0.1");
+}
+
+#[test]
+fn integers_accept_pydantic_spellings() {
+    // Expected values produced by pydantic 2 (the reference's validator).
+    let accepted = [
+        ("5433", 5433),
+        (" 5433 ", 5433),
+        ("\t5433\n", 5433),
+        ("\u{a0}5\u{a0}", 5),
+        ("5_433", 5433),
+        ("+5433", 5433),
+        ("-5_4", -54),
+        ("05433", 5433),
+        ("5433.0", 5433),
+        ("5433.00", 5433),
+        ("1_000.0", 1000),
+        ("+05.000", 5),
+        ("-0.00", 0),
+        ("0_0", 0),
+    ];
+    for (raw, expected) in accepted {
+        assert_eq!(sources::parse_integer(raw), Some(expected), "{raw:?}");
+    }
+}
+
+#[test]
+fn integers_reject_other_spellings() {
+    // Inputs rejected by pydantic 2 (the reference's validator).
+    let rejected = [
+        "",
+        "  ",
+        "+",
+        "-",
+        "+-5",
+        "5__433",
+        "_5433",
+        "5433_",
+        "-_5",
+        "5433.",
+        "5433.5",
+        ".5",
+        "1.0_0",
+        "1._0",
+        "1_.0",
+        "1.00_",
+        "5e3",
+        "1E3",
+        "0x10",
+        "0b1",
+        "5 433",
+        " 1 . 0",
+        "\u{1c}5",
+        "\u{665}\u{664}",
+    ];
+    for raw in rejected {
+        assert_eq!(sources::parse_integer(raw), None, "{raw:?}");
+    }
+}
+
+#[test]
+fn integer_spellings_apply_to_settings() {
+    let settings = load_environment(with_required(&[
+        ("POSTGRES_PORT", " 5_433.0 "),
+        ("RESTLING_DATABASE_POOL_TIMEOUT_SECONDS", "+4"),
+    ]))
     .unwrap();
 
-    let entries = read_dotenv(&path).unwrap();
-    let missing = read_dotenv(&directory.join("missing.env")).unwrap();
-    std::fs::remove_dir_all(&directory).unwrap();
-
-    assert_eq!(
-        entries,
-        vec![
-            ("POSTGRES_USER".to_owned(), "file_user".to_owned()),
-            ("POSTGRES_DB".to_owned(), "file_db".to_owned()),
-        ]
-    );
-    assert!(missing.is_empty());
+    assert_eq!(settings.port(), 5433);
+    assert_eq!(settings.pool_timeout_seconds(), 4);
 }

@@ -32,7 +32,7 @@ Technical requirements must remain consistent with `ARCHITECTURE.md` and disting
 
 | Area | Selected technology | Requirement |
 | --- | --- | --- |
-| Language | Rust (stable toolchain, 2024 edition) | Language baseline; changes to the minimum supported toolchain require explicit review. |
+| Language | Rust 1.100.1 (stable toolchain, 2024 edition), pinned in `rust-toolchain.toml` | Language baseline. The pinned version is the development and CI toolchain and the minimum supported version (`rust-version` in `Cargo.toml`); changing it requires explicit review. |
 | Asynchronous runtime | tokio | Asynchronous execution model (DEC-003). |
 | Web framework | axum | HTTP API framework. |
 | Database | PostgreSQL | Primary server-side relational datastore. |

@@ -15,7 +15,7 @@ It supports centrally hosted and privately self-hosted deployments using the sam
 | Reference baseline | Frozen at `restling-server` @ `3af529e` (RS-003) |
 | Governing documents | Adapted for Rust |
 | Execution model | Decided: asynchronous — tokio, axum, sqlx (DEC-003) |
-| Infrastructure and tooling | Planned |
+| Infrastructure and tooling | In progress — toolchain pinned, local PostgreSQL container |
 | Users feature (RS-003 parity) | Planned |
 | Projects, collections, environments, synchronization | Future milestones |
 
@@ -42,7 +42,7 @@ Until the corresponding Rust features exist, the reference [`README.md`](referen
 
 | Area | Technology |
 | --- | --- |
-| Language | Rust (stable, 2024 edition) |
+| Language | Rust 1.100.1 (pinned in `rust-toolchain.toml`), 2024 edition |
 | Asynchronous runtime | tokio |
 | HTTP API | axum |
 | Database | PostgreSQL |
@@ -74,7 +74,55 @@ Supporting documents:
 
 ## Getting Started
 
-Setup, build, test, and run instructions will be added with the first production code.
+Build, test, and run instructions will be added with the first production code. The toolchain and local database can be set up now.
+
+### Prerequisites
+
+- [rustup](https://rustup.rs/). The toolchain version is pinned in `rust-toolchain.toml`; install it from the repository root:
+
+  ```bash
+  rustup install
+  ```
+
+- Docker with the Compose plugin.
+
+### Local database
+
+The local PostgreSQL 17 server runs in a Docker container defined in `compose.yml`. It listens on `127.0.0.1:5433`, so it can run alongside the reference implementation's database on the default port 5432.
+
+1. Create your private `.env` from the template and replace `POSTGRES_PASSWORD` with a strong local password. `.env` is git-ignored; never commit it.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Start the database and wait until it reports `healthy`:
+
+   ```bash
+   docker compose up -d
+   docker compose ps
+   ```
+
+   This creates the `rust_restling` role and the `rust_restling_dev` database.
+
+3. Create the test database (first time only):
+
+   ```bash
+   docker compose exec db createdb -U rust_restling rust_restling_test
+   ```
+
+Everyday commands:
+
+| Task | Command |
+| --- | --- |
+| Start | `docker compose up -d` |
+| Stop (data kept) | `docker compose stop` |
+| Open a SQL shell | `docker compose exec db psql -U rust_restling -d rust_restling_dev` |
+| Remove the container (data kept) | `docker compose down` |
+
+`docker compose down -v` also deletes the database volume and all local data.
+
+### Quality checks
 
 The planned quality checks are:
 
@@ -94,6 +142,9 @@ restling-server-rust/
 ├── TECHNICAL_REQUIREMENTS.md
 ├── README.md
 ├── LICENSE
+├── rust-toolchain.toml  # pinned Rust toolchain
+├── compose.yml          # local PostgreSQL container
+├── .env.example         # configuration template (copy to .env)
 └── reference/
     ├── PROVENANCE.md
     └── python/          # frozen Python reference implementation

@@ -1,8 +1,9 @@
-# Restling Server — Coding Standards
+# Restling Server (Rust) — Coding Standards
 
-**Status:** Initial baseline  
-**Repository:** `velukuberan/restling-server`  
-**Last reviewed:** 2026-11-04
+**Status:** Initial baseline for the Rust port  
+**Repository:** `velukuberan/restling-server-rust`  
+**Parity baseline:** `reference/python/` (see `reference/PROVENANCE.md`)  
+**Last reviewed:** 2026-12-07
 
 ## 1. Purpose and precedence
 
@@ -15,127 +16,132 @@ When documents conflict, use this order:
 3. `CODING_STANDARDS.md` — implementation and quality practices.
 4. `README.md` — overview and developer instructions.
 
-Identify and resolve conflicts explicitly; do not silently reinterpret a higher-priority document. Until `ARCHITECTURE.md` is approved, do not treat any example package layout or layer name as an established directory contract.
+Identify and resolve conflicts explicitly; do not silently reinterpret a higher-priority document. Until the Rust source layout is recorded in `ARCHITECTURE.md`, do not treat any example module layout or layer name as an established directory contract.
+
+The Python implementation in `reference/python/` defines required behaviour. Its coding standards describe Python practices and do not govern this repository.
 
 ## 2. General engineering principles
 
 - Prefer readable, explicit, maintainable code over clever shortcuts or unnecessary brevity.
 - Keep modules cohesive, responsibilities focused, and dependencies intentional.
 - Apply SOLID pragmatically. Create an abstraction only when a present architectural need justifies it.
-- Avoid hidden state, global mutable dependencies, service locators, and unrelated side effects.
-- Do not engineer for hypothetical async migrations, alternate storage engines, or speculative scale.
+- Avoid hidden state, global mutable state, service locators, and unrelated side effects.
+- Do not engineer for alternate storage engines, alternate runtimes, or speculative scale.
 - Keep changes focused; do not combine unrelated refactoring with feature work.
 - Preserve documented module ownership, contracts, and dependency direction.
 - Never change production design solely to accommodate tests or mocking tools.
+- Match the externally observable behaviour of the reference implementation unless a deliberate, documented difference is agreed.
 
 Before proposing a change to established directories, module ownership, dependencies, or public contracts, describe the reason, affected paths, architectural consequences, and smallest compatible change.
 
-## 3. Python style and naming
+## 3. Rust style and naming
 
-- Target Python **3.13+**, as required by `TECHNICAL_REQUIREMENTS.md`.
-- Follow PEP 8 and the project's Ruff configuration. Ruff is the canonical formatter and linter.
-- Use `snake_case` for files, modules, functions, methods, and variables.
-- Use `PascalCase` for classes and exceptions; use `UPPER_SNAKE_CASE` for constants.
-- Prefix genuinely internal implementation details with `_` where appropriate.
-- Prefer descriptive names reflecting responsibility; avoid catch-all names such as `helper`, `common`, `misc`, `utility`, or vague `manager` types.
-- Keep imports explicit. Do not use wildcard imports or introduce circular imports.
-- Avoid mutable default arguments, unnecessary import-time work, and mutable application state at module scope.
-- Prefer straightforward control flow and guard clauses where they improve clarity; do not impose arbitrary limits on function or class length.
-- Use the standard library when it adequately serves the requirement; add dependencies deliberately.
+- Target the stable Rust toolchain and the 2024 edition, as required by `TECHNICAL_REQUIREMENTS.md`.
+- rustfmt is the canonical formatter. Formatter-controlled details must not be debated or manually enforced outside rustfmt.
+- Follow the Rust API Guidelines naming conventions: `snake_case` for modules, files, functions, methods, and variables; `UpperCamelCase` for types, traits, and enum variants; `SCREAMING_SNAKE_CASE` for constants and statics.
+- Keep items private by default. Use `pub(crate)` or `pub` only where another module genuinely requires access. Do not widen visibility for tests.
+- Prefer descriptive names reflecting responsibility; avoid catch-all names such as `helper`, `common`, `misc`, `utils`, or vague `manager` types.
+- Keep imports explicit. Do not use glob imports outside test modules and well-established preludes; avoid circular module dependencies.
+- Avoid global mutable state, including mutable statics and lazily initialized mutable globals. Pass dependencies explicitly.
+- Prefer straightforward control flow, early returns, and the `?` operator where they improve clarity; do not impose arbitrary limits on function or module length.
+- Use the standard library when it adequately serves the requirement; add crates deliberately and review their maintenance status and features.
+- Enable only the crate features the project needs.
 
-Formatter-controlled details such as line wrapping and quote style must not be debated or manually enforced outside Ruff. Start with Ruff's default 88-character line length unless the project configuration explicitly changes it.
+## 4. Types, ownership, and safety
 
-## 4. Typing and Pyright
-
-- **Pyright is the sole required static type checker.** Configure strict checking as the project target.
-- Annotate parameters and return values on production functions and methods, including non-public functions. Annotate meaningful class attributes and other values where inference is insufficient.
-- Prefer modern Python types: `list[str]`, `dict[str, int]`, `User | None`, and precise collection or protocol types as needed.
-- Use `Any`, casts, or Pyright suppressions only for justified, narrowly scoped interoperability or typing limitations. Document the reason at the point of use.
-- Do not hide real typing errors with broad exclusions, unchecked casts, or blanket suppressions.
-- Reflect genuine optionality and failure outcomes in signatures; do not claim a value is present when it may be absent.
-- Preserve useful type information across module boundaries without creating interfaces solely for static typing or tests.
-- Fix the source of type errors where practical rather than weakening global checks.
+- Let the type system express invariants. Prefer dedicated types and enums over loosely typed strings, booleans, or integers where they prevent misuse, such as account status, system role, or credential purpose.
+- Reflect genuine optionality with `Option` and genuine failure with `Result`; do not claim a value is present when it may be absent.
+- Do not use `unwrap()` or `expect()` in production code paths. Handle errors explicitly. They are acceptable in tests and in provably infallible cases documented at the point of use.
+- Do not use `panic!`, `unreachable!`, or `todo!` as a substitute for error handling in production code.
+- Do not use `unsafe` code without a recorded justification reviewed with the change.
+- Avoid unnecessary cloning and allocation, but prefer clarity over premature optimization.
+- Do not introduce traits or generic parameters solely for static typing, tests, or mocking.
+- Use `#[allow(...)]` for Clippy or compiler lints only for justified, narrowly scoped cases, and document the reason at the point of use. Do not add crate-wide lint suppressions to make checks pass.
 
 ## 5. Documentation and comments
 
-- Give public APIs clear names and document non-obvious contracts, behavior, invariants, and side effects.
-- Use docstrings when a function, class, or module's behavior is not adequately communicated by its name and types.
+- Give public items clear names and document non-obvious contracts, behavior, invariants, errors, and side effects with `///` documentation comments.
 - Explain **why** a decision was made rather than narrating what obvious statements do.
+- Where Rust behaviour intentionally reproduces a reference rule, name the relevant reference document or decision, for example DEC-001.
 - Keep examples, configuration instructions, and OpenAPI documentation synchronized with implemented behavior.
 - Do not document proposed behavior as though it already exists.
 
-## 6. FastAPI and HTTP boundaries
+## 6. axum and HTTP boundaries
 
-- Keep route handlers focused on HTTP input/output, dependency wiring, and invoking application behavior.
-- Use Pydantic request and response models for defined API boundaries; do not expose SQLAlchemy ORM instances as the public contract by default.
+- Keep handlers focused on HTTP input/output, extraction, invoking application behavior, and mapping results to responses.
+- Use dedicated request and response types for defined API boundaries; do not expose database row types as the public contract by default.
 - Validate untrusted request data at the HTTP boundary and enforce business invariants in the responsible application logic.
-- Keep domain/business rules independent of `FastAPI`, `Request`, `HTTPException`, and HTTP status codes.
-- Use FastAPI dependency injection at the framework boundary, not as a hidden domain dependency.
-- Return meaningful status codes and consistent, documented error responses. Centralize error mapping where appropriate.
-- Avoid leaking internal errors, tracebacks, database details, credentials, or secrets to clients.
-- Keep externally consumed API contracts intentional. Review breaking changes and document compatibility decisions.
+- Keep domain and business rules independent of axum types, HTTP request and response types, and HTTP status codes.
+- Use axum extractors and shared application state at the framework boundary, not as hidden domain dependencies.
+- Map application errors to HTTP responses in one consistent place. Responses must use the reference error envelope, error codes, status codes, and headers.
+- Replace framework-default rejection responses for malformed input with the reference `VALIDATION_ERROR` response.
+- Avoid leaking internal errors, panics, database details, credentials, or secrets to clients.
+- Keep externally consumed API contracts intentional and identical to the reference unless a documented difference is approved.
 
-### Synchronous execution policy
+### Asynchronous execution policy
 
-- The initial application uses **synchronous SQLAlchemy**, not `AsyncSession` or `async_sessionmaker`.
-- Use ordinary `def` for FastAPI handlers that perform blocking database operations. FastAPI can execute these handlers in its thread pool.
-- Do not perform blocking database calls directly in an `async def` handler on the event loop.
-- Use normal `def` for synchronous service and domain methods. Do not add `async` or adapter layers for an imagined future conversion.
-- If genuinely asynchronous behavior is introduced for a separately justified feature, document its boundaries and ensure blocking work does not run on the event loop.
+- The application is **asynchronous** (DEC-003): tokio runtime, asynchronous axum handlers, and asynchronous sqlx database access.
+- Do not perform blocking I/O or CPU-intensive work directly in asynchronous code. Run Argon2id hashing and verification, and any other blocking operation, through `tokio::task::spawn_blocking` or an equivalent blocking-execution facility.
+- Do not use blocking synchronization primitives across `.await` points. Keep lock scopes short.
+- Do not hold a database transaction or connection across unrelated slow `.await` points, including SMTP delivery.
+- Spawned tasks must handle their own errors and must not silently discard failures.
 
-## 7. SQLAlchemy and PostgreSQL
+## 7. sqlx and PostgreSQL
 
-- Use **SQLAlchemy 2.x** and **psycopg 3** for synchronous PostgreSQL access.
-- Prefer modern typed ORM declarations using `Mapped` and `mapped_column` for new models.
-- Create sessions with `sessionmaker` and define their ownership, lifetime, and cleanup explicitly.
-- Do not share a mutable `Session` between concurrently executing requests or threads.
-- Define transaction ownership at the application-operation boundary. Repositories or persistence helpers must not independently commit unless their documented contract expressly owns the transaction.
-- Roll back failed transactions and ensure sessions are closed. Use context managers or well-defined dependency cleanup.
+- Use **sqlx** with PostgreSQL for asynchronous database access through an application-wide connection pool.
+- Write explicit SQL with bound parameters. Never build SQL by concatenating untrusted input.
+- Prefer compile-time-checked queries where practical; document the reason when a runtime-checked query is used.
+- Map rows to explicit types; keep row types internal to the persistence and application code of their feature.
+- Do not share a connection or transaction between concurrently executing tasks.
+- Define transaction ownership at the application-operation boundary. Persistence functions execute within the transaction they receive and must not commit independently unless their documented contract expressly owns the transaction.
+- Commit transactions explicitly. Rely on drop-time rollback only for error paths, never as a substitute for a deliberate commit or rollback decision.
+- Preserve the reference row-locking order (`SELECT … FOR UPDATE`) and advisory-lock keys and semantics.
 - Keep transactions short; do not hold them open across unrelated slow network operations.
-- Never build SQL by concatenating untrusted input. Use bound parameters or SQLAlchemy query APIs.
 - Use database constraints for integrity, including foreign keys and uniqueness where required.
 - Avoid unnecessary queries and N+1 retrieval patterns when relevant to a feature.
 - Configure connection pools based on database capacity and observed workloads, not arbitrary assumptions.
-- Keep persistence-specific behavior out of domain logic according to the architecture, without requiring a repository interface for every entity.
+- Keep persistence-specific behavior out of domain logic according to the architecture, without requiring a repository trait for every entity.
 
-## 8. Alembic migrations
+## 8. Database migrations
 
-- Use **Alembic** for all production schema changes; do not rely on `metadata.create_all()` as a production migration mechanism.
-- Keep migration revisions in version control and review autogenerated scripts before committing.
+- Use **sqlx migrations** for all production schema changes; do not create tables at application startup as a production migration mechanism.
+- Keep migrations in version control and review them before committing.
 - Review constraints, indexes, defaults, data backfills, destructive changes, and compatibility with existing data.
+- The migration baseline must reproduce the reference schema. Changes to it require an explicit, documented decision.
 - Migrations must be deterministic, safe to operate, and clearly named; document migration steps needing special operational care.
-- Apply migrations as a controlled deployment step, not automatically and independently from each web worker.
+- Apply migrations as a controlled deployment step, not automatically and independently from each server process.
 - Test migration application against PostgreSQL when schema behavior or existing data may be affected.
-- Do not edit already-applied shared migrations casually; use a follow-up revision when appropriate.
+- Never edit an already-applied shared migration; use a follow-up migration.
 
 ## 9. Authentication, authorization, and secrets
 
 - Treat every request as untrusted, including identifiers, ownership claims, roles, and permission assertions.
 - Authenticate protected operations and authorize access to each affected resource server-side.
 - Test cross-user and cross-project isolation wherever ownership or sharing rules apply.
-- Never store plaintext passwords. Use a vetted modern password-hashing scheme, chosen in the feature specification.
+- Never store plaintext passwords. Use Argon2id with the parameters established by the reference implementation.
+- Preserve the reference security invariants, including dummy password verification (DEC-001), hashed opaque credentials, refresh-token replay handling, and the last authentication-eligible administrator safeguard.
 - Never invent custom cryptography or commit passwords, tokens, database credentials, or environment secrets.
-- Do not log secrets or expose them in exceptions, API responses, examples, or test fixtures committed to Git.
+- Do not log secrets or expose them in errors, API responses, examples, or test fixtures committed to Git. Do not derive `Debug` or `Display` output that reveals secret values; use redacting wrapper types for secrets.
 - Use least-privilege database credentials and parameterized data access.
 - Require secure transport in production and design abuse protection for sensitive endpoints.
 - Treat synchronization and environment-secret access as security-sensitive operations; do not assume client-provided scopes are authoritative.
 
-The exact authentication mechanism, roles, environment-secret policy, and synchronization protocol remain feature/architecture decisions, not conventions to invent in implementation code.
+The authentication mechanism and roles follow the reference implementation. The environment-secret policy and synchronization protocol remain feature/architecture decisions, not conventions to invent in implementation code.
 
 ## 10. Error handling and logging
 
-- Represent expected application outcomes deliberately; do not use generic exceptions as a substitute for clear behavior.
-- Raise or propagate exceptions for genuine failures. Catch exceptions only to handle, translate, clean up, or deliberately re-raise them.
-- Never use silent `except: pass` or conceal exceptions solely to make a test pass.
+- Represent expected application outcomes deliberately with specific error types; do not use a generic catch-all error as a substitute for clear behavior.
+- Propagate genuine failures with `Result` and `?`. Handle an error only to recover, translate, clean up, or add context.
+- Never silently discard errors, for example with `let _ =` on a `Result`, unless the reason is documented at the point of use.
 - Translate internal failures to stable, safe HTTP responses at the HTTP boundary.
-- Include enough structured diagnostic context to investigate failures without logging personal data or secrets unnecessarily.
-- Keep logs actionable. Do not log complete request bodies or authorization headers by default.
+- Use `tracing` for structured diagnostics. Include enough context to investigate failures without logging personal data or secrets unnecessarily.
+- Keep logs actionable. Do not log complete request bodies, authorization headers, or bound query parameters by default.
 
-## 11. Test-first development and pytest
+## 11. Test-first development and cargo test
 
 For new behavior:
 
-1. Define observable behavior, edge cases, and failure modes.
+1. Define observable behavior, edge cases, and failure modes, starting from the reference implementation and its tests.
 2. Add or update the smallest meaningful test.
 3. Implement the minimum code needed to satisfy the test.
 4. Refactor while tests remain green.
@@ -143,56 +149,56 @@ For new behavior:
 
 A test-first mindset is expected; ceremony is not.
 
-- Use **pytest** as the test runner.
+- Use **cargo test** as the test runner and `#[sqlx::test]` for PostgreSQL integration tests.
 - Tests must be deterministic, independent, and runnable in any order.
-- Name tests by behavior and observable outcome; use parametrization when it improves clarity.
-- Cover successful paths, failures, boundaries, regressions, and authorization/ownership rules as appropriate.
+- Name tests by behavior and observable outcome.
+- Cover successful paths, failures, boundaries, regressions, concurrency, and authorization/ownership rules as appropriate.
+- Port the intent of the corresponding reference tests; record any reference test intentionally not ported and the reason.
 - Prefer testing public behavior and contracts over asserting incidental internal call sequences.
-- Use real concrete collaborators where practical; mock external systems and genuine architectural/infrastructure boundaries, not arbitrary internal classes for convenience.
-- Never add interfaces, change visibility, or restructure production code solely to facilitate mocks.
-- Keep pure business-logic tests independent of FastAPI and PostgreSQL when those dependencies are irrelevant to the behavior under test.
-- Use HTTP-level tests for endpoint contracts, and **real PostgreSQL integration tests** for persistence, transactions, constraints, and migration behavior.
+- Use real concrete collaborators where practical; replace only external systems and genuine infrastructure boundaries, for example a local SMTP sink, not arbitrary internal types for convenience.
+- Never add traits, generic parameters, widened visibility, or test-only hooks to production code solely to facilitate tests.
+- Keep pure business-logic tests independent of axum and PostgreSQL when those dependencies are irrelevant to the behavior under test.
+- Use HTTP-level tests for endpoint contracts, and **real PostgreSQL integration tests** for persistence, transactions, locking, constraints, and migration behavior.
 - Do not substitute SQLite for PostgreSQL when validating PostgreSQL-specific behavior.
 - Keep ordinary automated tests independent of live third-party services; use controlled responses at external boundaries.
 - Treat coverage as a diagnostic aid, not as a replacement for meaningful assertions or a reason to write low-value tests.
 
 ## 12. Tooling and enforcement
 
-The standard development toolchain is `uv`, Ruff, Pyright, pytest, SQLAlchemy, and Alembic. Keep project configuration in `pyproject.toml` where supported and commit the `uv.lock` file.
+The standard development toolchain is Cargo, rustfmt, Clippy, cargo test, sqlx, and sqlx migrations. Keep project configuration in `Cargo.toml` where supported and commit the `Cargo.lock` file.
 
 Required checks once the project tooling is configured:
 
 ```bash
-uv lock --check
-uv run ruff check .
-uv run ruff format --check .
-uv run pyright
-uv run pytest
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
 - Run the same substantive checks locally and in CI.
-- Linting, formatting, typing, lockfile validation, and relevant tests must pass before merging.
+- Formatting, linting, and relevant tests must pass before merging.
 - CI validates code; it should not silently rewrite committed code.
-- Do not introduce global ignores, type-check baselines, or lint exclusions merely to make CI green. Document narrow justified exceptions.
-- Add a `make check` convenience target if useful; it must delegate to the canonical checks rather than implementing divergent rules.
-- Additional test/security tools may be adopted when needed; avoid overlapping enforcement without a clear benefit.
+- Do not introduce crate-wide lint suppressions or exclusions merely to make CI green. Document narrow justified exceptions.
+- Add a `make check` or equivalent convenience target if useful; it must delegate to the canonical checks rather than implementing divergent rules.
+- Additional test and security tools, such as dependency auditing, may be adopted when needed; avoid overlapping enforcement without a clear benefit.
 
 ## 13. Change completion criteria
 
 A change is ready for review or merge only when:
 
 - Relevant behavior and regression tests pass.
-- Ruff lint and format checks pass.
-- Pyright passes under configured rules.
-- The dependency lock is consistent; applicable migration checks pass.
-- Transactions, schema constraints, and data ownership are correct where affected.
+- rustfmt and Clippy checks pass.
+- `Cargo.lock` is consistent with `Cargo.toml`; applicable migration checks pass.
+- Transactions, locking, schema constraints, and data ownership are correct where affected.
 - Authorization, input validation, and secret handling are reviewed where relevant.
+- No blocking or CPU-intensive work runs directly on asynchronous worker threads.
+- Behaviour matches the reference implementation, or documented differences have been explicitly approved.
 - Documented architecture boundaries, dependencies, and public API contracts remain intact or changes have been explicitly approved.
 - Documentation and configuration examples reflect any changed behavior.
 - No unrelated refactoring or unrelated files are included.
 
 ## 14. Scope and open architectural decisions
 
-This document intentionally does **not** prescribe a package tree, compulsory repository pattern, service interfaces, authentication protocol, authorization matrix, sync conflict strategy, or API version identifier. Those choices belong to `ARCHITECTURE.md`, `TECHNICAL_REQUIREMENTS.md`, or focused feature specifications.
+This document intentionally does **not** prescribe a module tree, compulsory repository pattern, service traits, authorization matrix, sync conflict strategy, or API version identifier. Those choices belong to `ARCHITECTURE.md`, `TECHNICAL_REQUIREMENTS.md`, or focused feature specifications.
 
-The initial execution model is **synchronous**. There is no requirement to preserve compatibility with a hypothetical async rewrite. If actual requirements change, evaluate and revise the architecture then.
+The execution model is **asynchronous** (DEC-003). Revisit it only on evidence, through a recorded decision.

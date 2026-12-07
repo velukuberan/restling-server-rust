@@ -6,12 +6,16 @@ Its purpose is to preserve the reasoning behind architectural, security, impleme
 
 This document complements the existing architecture and technical requirements. It does not override them.
 
+DEC-001 and DEC-002 were made for the Python implementation, preserved in `reference/python/` (see `reference/PROVENANCE.md`). Their **Status** describes the Python reference implementation. The **Rust port** column describes how each decision applies to this repository. Decisions from DEC-003 onwards are specific to the Rust port.
+
 ## Decision index
 
-| ID | Decision | Status |
-| --- | --- | --- |
-| DEC-001 | Mitigate account enumeration through login timing differences | Accepted — Implemented |
-| DEC-002 | Cohesive application modules without additional layers | Accepted — Implementation deferred |
+| ID | Decision | Status | Rust port |
+| --- | --- | --- | --- |
+| DEC-001 | Mitigate account enumeration through login timing differences | Accepted — Implemented | Applies — to be ported |
+| DEC-002 | Cohesive application modules without additional layers | Accepted — Implementation deferred | Applies from the start of the port |
+| DEC-003 | Asynchronous execution model for the Rust port | Accepted — Documentation | Applies |
+
 ---
 
 ## DEC-001 — Mitigate account enumeration through login timing differences
@@ -191,3 +195,86 @@ Business rules, authorization decisions, feature-specific persistence queries, w
 External adapters may initialize and wire infrastructure dependencies but must not independently implement application policies or feature-specific persistence operations.
 
 Shared application behaviour must be reused across adapters where appropriate without weakening adapter-specific security requirements.
+
+
+## DEC-003 — Asynchronous execution model for the Rust port
+
+**Date:** 2026-12-07
+
+**Status:** Accepted — Documentation
+
+**Category:** Architecture and execution model
+
+**References:** `reference/python/ARCHITECTURE.md` §2 principle 7 and §7–§8; `reference/python/TECHNICAL_REQUIREMENTS.md` §4
+
+### Context
+
+The Python reference implementation is synchronous by design. Its architecture requires synchronous SQLAlchemy sessions, ordinary `def` FastAPI handlers executed on a thread pool, and no speculative asynchronous layer.
+
+The Rust port must reproduce the reference behaviour, security invariants, and API contracts. It is not required to reproduce the reference's internal execution model.
+
+The mainstream Rust web and PostgreSQL ecosystem (tokio, axum, sqlx) is asynchronous. Synchronous alternatives exist but are less widely used for HTTP APIs and have fewer maintained integrations.
+
+### Alternatives considered
+
+**1. Synchronous execution**
+
+Closest to the reference architecture and simpler to learn. However, it places the port on a less common path in the Rust ecosystem, with fewer suitable web frameworks, libraries, and examples.
+
+**2. Hybrid: asynchronous HTTP with synchronous database access**
+
+Mirrors FastAPI's thread-pool execution of synchronous handlers. However, every boundary between asynchronous and blocking code requires explicit bridging, which adds friction throughout the codebase without a corresponding benefit.
+
+**3. Fully asynchronous execution**
+
+Uses the tokio runtime, axum for HTTP, and sqlx for PostgreSQL. Aligns with the mainstream ecosystem. Requires discipline to keep blocking and CPU-intensive work off asynchronous worker threads.
+
+### Decision
+
+The Rust port uses a fully asynchronous execution model:
+
+- tokio as the asynchronous runtime.
+- axum for HTTP.
+- sqlx for PostgreSQL access, transactions, and migrations.
+
+The following rules apply:
+
+- Do not perform blocking I/O or CPU-intensive work directly on asynchronous worker threads.
+- Execute Argon2id password hashing and verification, including DEC-001 dummy verification, through `tokio::task::spawn_blocking` or an equivalent blocking-execution facility.
+- Application use cases continue to own their transaction boundaries. A transaction must be committed explicitly; an uncommitted transaction is rolled back when dropped.
+- Do not hold a database transaction or connection across unrelated slow operations, including SMTP delivery.
+- Preserve the reference implementation's row-locking order and advisory-lock semantics.
+- Do not share a database connection or transaction between concurrently executing tasks.
+- Post-response background work, such as password-recovery processing, uses explicitly spawned tasks with the same transactional and error-handling rules as request processing.
+
+### Rationale
+
+- Aligns the port with the most widely used and maintained Rust libraries and documentation.
+- Avoids the friction of a hybrid model.
+- Database connection capacity, rather than the execution model, remains the primary throughput constraint; the decision is not made for speculative performance gains.
+- The reference behaviour, API contracts, and locking semantics are independent of the execution model and can be preserved.
+
+### Consequences and trade-offs
+
+- Deliberately deviates from the reference's synchronous execution requirement. The deviation concerns internal execution only; externally observable behaviour must remain unchanged.
+- `ARCHITECTURE.md` and `TECHNICAL_REQUIREMENTS.md` must describe the asynchronous model in place of the reference's synchronous model.
+- Asynchronous Rust has a steeper learning curve, including `.await` semantics and compiler constraints on values held across `.await` points.
+- Accidentally blocking an asynchronous worker thread degrades the responsiveness of unrelated requests; code review must check for it.
+- Database integration tests run asynchronously and use one isolated database per test.
+
+### Security invariants
+
+- Moving password verification to a blocking-execution facility must not change DEC-001 behaviour: dummy verification must still execute on the same paths and must never authenticate a caller.
+- Transaction scope, lock ordering, refresh-token replay handling, and commit-before-error behaviour must remain equivalent to the reference implementation.
+
+### Verification
+
+- Concurrency and locking tests derived from the reference test suite must pass against the Rust implementation.
+- Authentication tests must demonstrate unchanged DEC-001 behaviour.
+- Code review must confirm that password hashing and other blocking operations do not run directly on asynchronous worker threads.
+
+### Affected documentation
+
+- `ARCHITECTURE.md`
+- `TECHNICAL_REQUIREMENTS.md`
+- `CODING_STANDARDS.md`

@@ -1,0 +1,12 @@
+# Rust build output
+/target/
+
+# Environment configuration (secrets)
+.env
+.env.*
+!.env.example
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store

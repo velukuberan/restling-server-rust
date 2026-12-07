@@ -1,0 +1,16 @@
+[package]
+name = "restling-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Multi-user backend for the Restling API client (Rust implementation)"
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

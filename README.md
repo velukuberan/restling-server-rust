@@ -25,7 +25,6 @@ A capability is considered ported only when its behaviour has been verified agai
 
 ### Open decisions
 
-- Rust source layout and module structure.
 - Email-address normalization compatible with data created by the reference.
 - Adoption of databases created and migrated by the reference.
 
@@ -150,7 +149,7 @@ restling-server-rust/
     └── python/          # frozen Python reference implementation
 ```
 
-The Rust source layout will be defined in `ARCHITECTURE.md` when the first production code is introduced.
+The Rust source layout is defined in [`ARCHITECTURE.md`](ARCHITECTURE.md) §4.
 
 ## Contributing
 

@@ -370,7 +370,6 @@ Changes affecting architectural boundaries, dependency direction, or module resp
 
 The following decisions remain open and must not be inferred as already approved:
 
-- Rust source layout and module structure.
 - Email-address normalization compatible with reference-created data.
 - Adoption of databases created and migrated by the reference implementation.
 - Detailed project-role capability mappings, resource-scoped permissions, ownership cardinality, and sharing behavior.

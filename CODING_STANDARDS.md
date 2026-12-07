@@ -16,7 +16,7 @@ When documents conflict, use this order:
 3. `CODING_STANDARDS.md` — implementation and quality practices.
 4. `README.md` — overview and developer instructions.
 
-Identify and resolve conflicts explicitly; do not silently reinterpret a higher-priority document. Until the Rust source layout is recorded in `ARCHITECTURE.md`, do not treat any example module layout or layer name as an established directory contract.
+Identify and resolve conflicts explicitly; do not silently reinterpret a higher-priority document. The Rust source layout is defined in `ARCHITECTURE.md` §4; do not treat any other example module layout or layer name as an established directory contract.
 
 The Python implementation in `reference/python/` defines required behaviour. Its coding standards describe Python practices and do not govern this repository.
 

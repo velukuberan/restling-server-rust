@@ -68,13 +68,47 @@ The REST API is a server-facing interface; it is **not** the Restling client's H
 
 Use a **feature-oriented modular monolith**: one deployable server binary and one primary PostgreSQL database, with internal feature boundaries. This is a structural preference, not a microservice design.
 
-The Rust source layout will be defined when the first production code is introduced. It must reflect the same ownership as the reference implementation:
+The source layout preserves the ownership of the reference implementation:
 
 - A shared infrastructure module for configuration, database pool creation, and common technical facilities.
 - A users feature owning identity, authentication, sessions, account recovery, account lifecycle, and auditing.
 - Planned feature boundaries for projects, collections, environments, and synchronization, introduced only when their implementation requires them.
 
-Names such as `core`, `routes`, and `service` are conventions for clarity, **not** an instruction to create empty scaffolding or impose one service type per entity. Features may split responsibilities into additional modules when the actual code warrants it. Do not add a shared `utils` module or generic repository as a dumping ground.
+### Source layout
+
+The server is one Cargo package, `restling-server`, containing a library and thin binaries:
+
+```text
+restling-server-rust/
+├── Cargo.toml
+├── Cargo.lock
+├── src/
+│   ├── lib.rs                library root: declares modules, exposes only what the binaries require
+│   ├── main.rs               `restling-server` binary: load settings, create the pool, serve
+│   ├── bin/
+│   │   └── restling-admin.rs `restling-admin` administrator CLI binary
+│   ├── app.rs                router assembly, feature route mounting, application-level endpoints
+│   ├── infra/                shared infrastructure module (reference: `core/`)
+│   │   ├── mod.rs
+│   │   ├── config.rs
+│   │   └── database.rs
+│   └── users/                users feature (reference: `users/`)
+│       └── mod.rs
+├── migrations/               sqlx SQL migrations
+└── tests/                    HTTP- and CLI-level integration tests
+```
+
+The tree shows the target structure. Files and modules are created when the code that needs them is introduced, not as empty scaffolding.
+
+- **Library and thin binaries.** Application behaviour lives in the library. Binaries only load configuration, wire infrastructure, and start the server or CLI. Integration tests in `tests/` use the same library interface as the binaries; visibility is never widened for tests.
+- **One directory per feature.** Each feature owns `src/<feature>/`, containing its routes, application operations, persistence code, and CLI operations. Future features (for example `projects`, `collections`, `environments`, and synchronization) follow the same pattern and are created only when implemented.
+- **`app.rs`** corresponds to the reference `main.py`. It assembles the router, mounts feature routes, and owns application-level endpoints such as `/health` and `/ready` and application-wide error handling that belongs to no feature.
+- **`infra/` is the shared module** and corresponds to the reference `core/`. It contains configuration, database pool creation, and functionality genuinely used across features, with one file per named concern (for example `infra/client_ip.rs`). Functionality shared by only some features stays in the owning feature and is reached through its application-level operations (§6). The name `infra` avoids confusion with Rust's built-in `core` crate.
+- **Module files.** Directory modules consistently use `mod.rs` (for example `src/users/mod.rs`).
+- **Tests.** Unit and PostgreSQL integration tests of module internals live in `#[cfg(test)] mod tests` within the module. `tests/` contains HTTP- and CLI-level tests only.
+- **Feature internals.** The internal module structure of the users feature is defined when its port starts (DEC-002).
+
+Names such as `routes` and `service` are conventions for clarity, **not** an instruction to create empty scaffolding or impose one service type per entity. Features may split responsibilities into additional modules when the actual code warrants it. Do not add a shared `utils` module or generic repository as a dumping ground; shared functionality belongs in a named file in `infra/`.
 
 ### Application module cohesion
 
@@ -358,12 +392,12 @@ Each increment adds only the modules and abstractions it needs, tests the releva
 - External scheduling of authentication-data maintenance.
 - Cohesive application modules without additional architectural layers (DEC-002).
 - Behavioural parity with the reference implementation.
+- Source layout: one package with a library and thin binaries, one directory per feature, and a shared `infra` module (§4).
 
 Significant engineering decisions and their rationale are recorded in [`ARCHITECTURE_DECISION_RECORD.md`](ARCHITECTURE_DECISION_RECORD.md).
 
 ### Remaining architectural and design decisions
 
-- Rust source layout and module structure.
 - Email-address normalization compatible with existing data.
 - Migration baseline for databases created by the reference implementation.
 - Project-role capability mappings and resource-scoped authorization.

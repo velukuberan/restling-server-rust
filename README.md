@@ -8,14 +8,14 @@ It supports centrally hosted and privately self-hosted deployments using the sam
 
 ## Project Status
 
-**Port in progress — documentation and decisions phase.** No server code exists yet.
+**Port in progress.** The server runs with configuration, the database pool, and the `/health` and `/ready` endpoints; features are ported next.
 
 | Area | Status |
 | --- | --- |
 | Reference baseline | Frozen at `restling-server` @ `3af529e` (RS-003) |
 | Governing documents | Adapted for Rust |
 | Execution model | Decided: asynchronous — tokio, axum, sqlx (DEC-003) |
-| Infrastructure and tooling | In progress — toolchain pinned, local PostgreSQL container |
+| Infrastructure and tooling | In progress — CI, settings, database pool, `/health`, `/ready` |
 | Users feature (RS-003 parity) | Planned |
 | Projects, collections, environments, synchronization | Future milestones |
 
@@ -73,7 +73,7 @@ Supporting documents:
 
 ## Getting Started
 
-Build, test, and run instructions will be added with the first production code. The toolchain and local database can be set up now.
+Set up the toolchain and the local database, then run the checks and the server.
 
 ### Prerequisites
 
@@ -123,13 +123,26 @@ Everyday commands:
 
 ### Quality checks
 
-The planned quality checks are:
-
 ```bash
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+The PostgreSQL tests use `#[sqlx::test]`, which reads `DATABASE_URL` (set in `.env.example`) and creates and drops one database per test, based on `rust_restling_test`. The local database must be running. CI runs the same checks against a PostgreSQL 17 service container.
+
+### Run the server
+
+```bash
+cargo run
+```
+
+The server reads `.env` and listens on `RESTLING_BIND_ADDRESS` (`127.0.0.1:8001` in `.env.example`; default `127.0.0.1:8000`). Stop it with Ctrl-C.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Process liveness; never touches the database |
+| `GET /ready` | Database readiness: HTTP 200, or HTTP 503 `DATABASE_UNAVAILABLE` |
 
 ## Repository Layout
 
@@ -141,9 +154,13 @@ restling-server-rust/
 ├── TECHNICAL_REQUIREMENTS.md
 ├── README.md
 ├── LICENSE
+├── Cargo.toml
 ├── rust-toolchain.toml  # pinned Rust toolchain
 ├── compose.yml          # local PostgreSQL container
 ├── .env.example         # configuration template (copy to .env)
+├── .github/workflows/   # CI quality checks
+├── src/                 # server (layout: ARCHITECTURE.md §4)
+├── tests/               # HTTP-level integration tests
 └── reference/
     ├── PROVENANCE.md
     └── python/          # frozen Python reference implementation

@@ -23,7 +23,7 @@ fn with_required(extra: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 fn load_environment(environment: Vec<(String, String)>) -> Result<DatabaseSettings, ConfigError> {
-    DatabaseSettings::from_sources(environment, Vec::new())
+    Settings::from_sources(environment, Vec::new()).map(|settings| settings.database().clone())
 }
 
 #[test]
@@ -173,7 +173,8 @@ fn environment_takes_precedence_over_dotenv() {
             .collect();
     let environment = entries(&[("POSTGRES_PORT", "6000")]);
 
-    let settings = DatabaseSettings::from_sources(environment, dotenv).unwrap();
+    let settings = Settings::from_sources(environment, dotenv).unwrap();
+    let settings = settings.database();
 
     assert_eq!(settings.port(), 6000);
     assert_eq!(settings.host(), "db.local");
@@ -213,7 +214,8 @@ fn debug_output_redacts_password() {
 fn dotenv_key_without_value_counts_as_absent() {
     let dotenv: Vec<Entry> = vec![("POSTGRES_HOST".to_owned(), None)];
 
-    let settings = DatabaseSettings::from_sources(with_required(&[]), dotenv).unwrap();
+    let settings = Settings::from_sources(with_required(&[]), dotenv).unwrap();
+    let settings = settings.database();
 
     assert_eq!(settings.host(), "127.0.0.1");
 }
